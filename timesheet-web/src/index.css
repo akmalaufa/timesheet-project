@@ -1,0 +1,10 @@
+@import "tailwindcss";
+
+@theme {
+  --color-eksad-blue: #1c5da7;
+  --color-eksad-blue-hover: #154b88;
+  --color-eksad-blue-light: #ebf3fc;
+  --color-eksad-red: #e8262c;
+  --color-eksad-red-hover: #c91d22;
+  --color-eksad-red-light: #fde8e9;
+}
