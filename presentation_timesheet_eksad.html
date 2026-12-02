@@ -1,0 +1,892 @@
+<!doctype html>
+<html lang="id">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>EKSAD · Timesheet Platform & CDC Pipeline - Akmal</title>
+  <style>
+    :root {
+      --blue: #1C5DA7;
+      --navy: #102d4b;
+      --red: #E8262C;
+      --cyan: #0B8EC4;
+      --muted: #546678;
+      --pale: #f0f5fb;
+      --line: #d6e1ed;
+      --dark: #221F1F;
+      --green: #107C41;
+      --red-bg: #FDE8E9;
+    }
+    * { box-sizing: border-box; }
+    html, body {
+      margin: 0;
+      background: #dce3eb;
+      color: #12304d;
+      font-family: Arial, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+    }
+    #stage {
+      width: 1280px;
+      height: 720px;
+      transform-origin: top left;
+      position: relative;
+    }
+    #viewport {
+      position: absolute;
+      top: 0;
+      left: 0;
+    }
+    .slide {
+      position: relative;
+      width: 1280px;
+      height: 720px;
+      background: white;
+      padding: 60px 68px 50px;
+      overflow: hidden;
+      display: none;
+    }
+    .slide.active { display: block; }
+    
+    .brand-text {
+      position: absolute;
+      right: 68px;
+      top: 30px;
+      font-size: 14px;
+      font-weight: 800;
+      color: var(--blue);
+      letter-spacing: 1.5px;
+    }
+    .tag {
+      position: absolute;
+      top: 30px;
+      left: 68px;
+      color: var(--blue);
+      font-size: 13px;
+      font-weight: 700;
+      letter-spacing: 1.2px;
+      text-transform: uppercase;
+    }
+    h1 {
+      font-size: 40px;
+      line-height: 1.15;
+      letter-spacing: -1px;
+      margin: 15px 0 16px;
+      color: var(--navy);
+    }
+    h2 {
+      font-size: 24px;
+      line-height: 1.25;
+      margin: 5px 0 14px;
+      letter-spacing: -0.4px;
+      color: var(--navy);
+    }
+    h3 {
+      font-size: 19px;
+      margin: 0 0 6px;
+      color: var(--blue);
+    }
+    p {
+      font-size: 18px;
+      line-height: 1.45;
+      margin: 8px 0;
+      color: var(--muted);
+    }
+    .lead {
+      font-size: 21px;
+      max-width: 1140px;
+      margin-bottom: 24px;
+      line-height: 1.4;
+    }
+    .lead b { color: var(--blue); }
+    footer {
+      position: absolute;
+      bottom: 20px;
+      left: 68px;
+      right: 68px;
+      display: flex;
+      justify-content: space-between;
+      color: var(--muted);
+      font-size: 12px;
+      font-weight: 600;
+      letter-spacing: 0.5px;
+      border-top: 1px solid var(--line);
+      padding-top: 10px;
+    }
+    
+    /* Cover Slide */
+    .cover {
+      background: linear-gradient(135deg, #102d4b 0%, #16406b 100%);
+      color: white;
+      padding-top: 160px;
+    }
+    .cover h1 {
+      font-size: 64px;
+      max-width: 1100px;
+      color: white;
+      letter-spacing: -2px;
+      line-height: 1.1;
+      margin: 20px 0 10px;
+    }
+    .cover .tag { color: #9cc6ff; }
+    .cover .brand-text { color: #9cc6ff; }
+    .cover footer { color: #a7bad1; border-top-color: rgba(255,255,255,0.15); }
+    .hero-sub {
+      font-size: 26px;
+      color: #93bfff;
+      margin-top: 10px;
+      font-weight: 400;
+    }
+    .hero-author {
+      margin-top: 45px;
+      font-size: 24px;
+      color: #ffffff;
+      font-weight: 700;
+      letter-spacing: -0.3px;
+    }
+    .hero-role {
+      font-size: 18px;
+      color: #93bfff;
+      margin-top: 4px;
+    }
+
+    /* Layout Elements */
+    .cols { display: grid; grid-template-columns: 1fr 1fr; gap: 40px; }
+    .cols-3 { display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 20px; }
+    
+    .card {
+      background: var(--pale);
+      border: 1px solid var(--line);
+      border-radius: 6px;
+      padding: 18px 20px;
+    }
+    .card-accent { border-top: 4px solid var(--blue); }
+    .card-red { border-top: 4px solid var(--red); }
+    
+    .flow { display: flex; align-items: stretch; margin: 24px 0; gap: 12px; }
+    .step {
+      background: var(--pale);
+      border-top: 4px solid var(--blue);
+      flex: 1;
+      padding: 18px 16px;
+      min-height: 140px;
+      border-radius: 0 0 4px 4px;
+    }
+    .step strong { font-size: 18px; display: block; margin-bottom: 8px; color: var(--navy); }
+    .step span { font-size: 15px; line-height: 1.4; color: var(--muted); display: block; }
+    .arrow { align-self: center; font-size: 24px; color: var(--blue); }
+
+    .feature-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 18px 36px; margin-top: 10px; }
+    .feature-item { padding: 14px 18px; background: var(--pale); border-left: 4px solid var(--blue); border-radius: 0 4px 4px 0; }
+    .feature-item h3 { margin: 0 0 6px; font-size: 18px; color: var(--navy); }
+    .feature-item p { margin: 0; font-size: 15px; line-height: 1.4; }
+
+    /* Architecture Visualizer */
+    .architecture {
+      display: grid;
+      grid-template-columns: 240px 1fr 240px;
+      gap: 30px;
+      align-items: center;
+      margin-top: 15px;
+    }
+    .client, .db {
+      border-top: 4px solid var(--blue);
+      background: var(--pale);
+      padding: 22px 18px;
+      position: relative;
+      border-radius: 4px;
+    }
+    .client:after, .layers:after {
+      content: '→';
+      position: absolute;
+      right: -24px;
+      top: 44%;
+      font-size: 24px;
+      color: var(--blue);
+    }
+    .client strong, .db strong { font-size: 19px; display: block; color: var(--navy); }
+    .client span, .db span { display: block; font-size: 15px; margin-top: 8px; color: var(--muted); line-height: 1.4; }
+    .layers { position: relative; display: flex; flex-direction: column; gap: 10px; }
+    .layers div { padding: 14px 18px; border: 1px solid var(--line); background: var(--pale); border-radius: 4px; }
+    .layers b { font-size: 17px; display: block; color: var(--navy); }
+    .layers span:not(.down) { font-size: 14px; color: var(--muted); display: block; margin-top: 4px; }
+    .layers .down { display: block; text-align: center; color: var(--blue); font-size: 18px; line-height: 1; }
+
+    /* Totals Showcase (Slide 6 Cleaned) */
+    .totals { display: flex; align-items: center; gap: 24px; padding: 25px 0; margin-top: 10px; }
+    .totals > div { flex: 1; background: var(--pale); padding: 24px 22px; border-radius: 6px; border-top: 4px solid var(--blue); min-height: 175px; }
+    .totals p { font-size: 17px; margin: 0 0 10px; font-weight: 600; color: var(--navy); }
+    .totals strong { font-size: 56px; color: var(--blue); font-weight: 700; letter-spacing: -2px; display: block; line-height: 1; }
+    .totals strong span { font-size: 20px; letter-spacing: 0; color: var(--navy); }
+    .totals i { font-style: normal; font-size: 32px; color: var(--blue); }
+
+    /* Tables */
+    table { border-collapse: collapse; width: 100%; font-size: 15px; margin-top: 12px; }
+    th { text-align: left; background: var(--navy); color: white; padding: 12px 14px; font-size: 14px; font-weight: 600; }
+    td { padding: 10px 14px; border-bottom: 1px solid var(--line); line-height: 1.35; }
+    tbody tr:nth-child(even) { background: var(--pale); }
+    .badge-pass {
+      display: inline-block;
+      background: #DCFCE7;
+      color: #15803D;
+      font-weight: bold;
+      padding: 3px 8px;
+      border-radius: 4px;
+      font-size: 12px;
+    }
+    .badge-scope {
+      display: inline-block;
+      background: #EFF6FF;
+      color: #1C5DA7;
+      font-weight: 600;
+      padding: 3px 8px;
+      border-radius: 4px;
+      font-size: 12px;
+    }
+
+    /* Navigation Bar */
+    nav {
+      position: fixed;
+      bottom: 12px;
+      left: 50%;
+      transform: translateX(-50%);
+      z-index: 10;
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      background: #fff;
+      box-shadow: 0 2px 20px rgba(16, 45, 75, 0.2);
+      padding: 6px 10px;
+      border-radius: 6px;
+    }
+    button {
+      border: 0;
+      background: #f0f5fb;
+      color: var(--navy);
+      font-size: 13px;
+      font-weight: 600;
+      padding: 8px 12px;
+      border-radius: 4px;
+      cursor: pointer;
+    }
+    button:hover, button:focus-visible { background: #d4e5fa; }
+    #position { font-size: 13px; min-width: 55px; text-align: center; font-weight: 600; }
+    
+    body.reading #viewport { position: static; }
+    body.reading #stage { height: auto; transform: none !important; margin: auto; }
+    body.reading .slide { display: block; margin: 0 auto 25px; }
+    body.reading { overflow: auto; }
+
+    @page { size: 1280px 720px; margin: 0; }
+    @media print {
+      body { background: white; }
+      #viewport { position: static !important; }
+      #stage { transform: none !important; width: 1280px !important; height: auto !important; }
+      nav { display: none !important; }
+      .slide, .slide.active {
+        display: block !important;
+        margin: 0 !important;
+        break-after: page;
+        page-break-after: always;
+        -webkit-print-color-adjust: exact;
+        print-color-adjust: exact;
+      }
+      .slide:last-child { break-after: auto; }
+    }
+  </style>
+</head>
+<body>
+<main id="viewport">
+<div id="stage">
+
+  <!-- SLIDE 1: COVER (SIMPEL: JUDUL & NAMA) -->
+  <section class="slide cover active" aria-label="Slide 1" id="slide-1">
+    <span class="tag">EKSAD TECHNOLOGY</span>
+    <span class="brand-text">FIRST ASSIGNMENT</span>
+    <h1>Timesheet Platform &amp;<br>Real-Time CDC Pipeline</h1>
+    <p class="hero-sub">Fullstack Application, Event-Driven Replication &amp; Verification</p>
+    <div class="hero-author">Akmal</div>
+    <div class="hero-role">Software Engineer &amp; AI Engineer</div>
+    <footer>
+      <span>EKSAD · TIMESHEET PLATFORM</span>
+      <span>01 / 12</span>
+    </footer>
+  </section>
+
+  <!-- SLIDE 2: GAMBARAN TUGAS & SCOPE -->
+  <section class="slide" aria-label="Slide 2" id="slide-2">
+    <span class="tag">GAMBARAN TUGAS</span>
+    <span class="brand-text">EKSAD</span>
+    <h1>Pilihan Task &amp; Scope Pengerjaan</h1>
+    <p class="lead">Implementasi menyeluruh untuk <b>Task Timesheet</b> dilengkapi fitur opsional <b>Change Data Capture (CDC)</b>.</p>
+    
+    <div class="cols">
+      <div>
+        <h3>1. Fitur Inti Aplikasi</h3>
+        <div class="card card-accent" style="margin-top:10px;">
+          <ul style="margin:0; padding-left:20px; font-size:16px; line-height:1.6; color:var(--muted);">
+            <li><strong>Autentikasi &amp; Sesi:</strong> Login JWT stateless, hash BCrypt, pemisahan role USER dan ADMIN.</li>
+            <li><strong>User Management:</strong> Admin mengelola akun, validasi email unik, dan nonaktifkan user.</li>
+            <li><strong>CRUD Timesheet:</strong> Pencatatan aktivitas dengan durasi integer positif dalam menit, proteksi anti-IDOR.</li>
+            <li><strong>Rekapitulasi:</strong> Filter periode inklusif &amp; project, kalkulasi total menit dan format jam-menit.</li>
+          </ul>
+        </div>
+      </div>
+      <div>
+        <h3>2. Fitur CDC Pipeline (Nilai Tambah)</h3>
+        <div class="card card-red" style="margin-top:10px;">
+          <ul style="margin:0; padding-left:20px; font-size:16px; line-height:1.6; color:var(--muted);">
+            <li><strong>Stream Mutasi:</strong> Membaca log transaksi PostgreSQL WAL menggunakan logical decoding <code>test_decoding</code>.</li>
+            <li><strong>Worker Python:</strong> Sinkronisasi event real-time ke MongoDB collection <code>timesheet_projection</code>.</li>
+            <li><strong>Toleransi Gagal:</strong> Checkpoint pointer LSN dan idempotent upsert untuk crash recovery bebas duplikasi.</li>
+            <li><strong>Dockerized:</strong> Seluruh service terorkestrasi via Docker Compose.</li>
+          </ul>
+        </div>
+      </div>
+    </div>
+    
+    <footer>
+      <span>EKSAD · SCOPE PENGERJAAN</span>
+      <span>02 / 12</span>
+    </footer>
+  </section>
+
+  <!-- SLIDE 3: ARSITEKTUR SISTEM & TECH STACK -->
+  <section class="slide" aria-label="Slide 3" id="slide-3">
+    <span class="tag">ARSITEKTUR &amp; TECH STACK</span>
+    <span class="brand-text">EKSAD</span>
+    <h1>Arsitektur Sistem &amp; Tech Stack Lengkap</h1>
+    <p class="lead">Pola Asynchronous CQRS dengan rincian dependensi backend nyata pada <b>Spring Boot 4.2.0 (Java 17)</b>.</p>
+
+    <div class="cols" style="gap:28px; margin-top:5px;">
+      <!-- Kolom 1: Alur Layanan & Database -->
+      <div>
+        <h3>1. Services &amp; Data Pipeline</h3>
+        <div style="display:flex; flex-direction:column; gap:10px; margin-top:10px;">
+          <div class="feature-item" style="border-left-color:var(--blue); padding:10px 14px;">
+            <strong style="color:var(--navy); font-size:16px;">timesheet-web (Frontend)</strong>
+            <p style="font-size:13px; margin:2px 0 0; color:var(--muted);">React 19.3.1, TypeScript, Vite 7.3.1, TailwindCSS, Axios Interceptor (Port 5173)</p>
+          </div>
+          <div class="feature-item" style="border-left-color:var(--blue); padding:10px 14px;">
+            <strong style="color:var(--navy); font-size:16px;">timesheet-api (Backend Core)</strong>
+            <p style="font-size:13px; margin:2px 0 0; color:var(--muted);">Java 17 LTS, Spring Boot 4.2.0, Multi-stage Docker build JRE 17 slim (Port 8080)</p>
+          </div>
+          <div class="feature-item" style="border-left-color:var(--navy); padding:10px 14px;">
+            <strong style="color:var(--navy); font-size:16px;">timesheet-db (OLTP Database)</strong>
+            <p style="font-size:13px; margin:2px 0 0; color:var(--muted);">PostgreSQL 16 Alpine, WAL level logical, 4 replication slots (Port 5432)</p>
+          </div>
+          <div class="feature-item" style="border-left-color:var(--red); padding:10px 14px;">
+            <strong style="color:var(--navy); font-size:16px;">timesheet-cdc &amp; mongo (Sidecar &amp; Read Model)</strong>
+            <p style="font-size:13px; margin:2px 0 0; color:var(--muted);">Python 3.12 (<code>psycopg2</code> replication, <code>pymongo</code>) &rarr; MongoDB 7.0 (Port 27017)</p>
+          </div>
+        </div>
+      </div>
+
+      <!-- Kolom 2: Real Dependencies Backend (pom.xml) -->
+      <div>
+        <h3>2. Backend Real Dependencies (pom.xml)</h3>
+        <div class="card card-accent" style="margin-top:10px; padding:14px 18px;">
+          <ul style="margin:0; padding-left:18px; font-size:13px; line-height:1.6; color:var(--navy);">
+            <li><strong>Core Framework:</strong> <code>spring-boot-starter-webmvc:4.2.0</code> (REST API &amp; Jackson JSON)</li>
+            <li><strong>Security &amp; Auth:</strong> <code>spring-boot-starter-security</code> + BCryptPasswordEncoder (cost 10)</li>
+            <li><strong>JWT Engine:</strong> <code>io.jsonwebtoken:jjwt-api:0.12.6</code>, <code>jjwt-impl</code>, <code>jjwt-jackson</code> (HMAC-SHA256)</li>
+            <li><strong>Data &amp; ORM:</strong> <code>spring-boot-starter-data-jpa</code> (Hibernate 6), HikariCP Connection Pool</li>
+            <li><strong>Database Driver:</strong> <code>org.postgresql:postgresql</code> (Runtime JDBC Driver)</li>
+            <li><strong>Bean Validation:</strong> <code>spring-boot-starter-validation</code> (Jakarta Validation <code>@Valid</code>, <code>@NotNull</code>)</li>
+            <li><strong>API Documentation:</strong> <code>springdoc-openapi-starter-webmvc-ui:2.8.5</code> (Swagger UI 3.0)</li>
+            <li><strong>Config &amp; Utils:</strong> <code>dotenv-java:3.2.0</code> (auto-load <code>.env</code>) &amp; Project Lombok 1.18</li>
+          </ul>
+        </div>
+      </div>
+    </div>
+
+    <div style="margin-top:16px; padding:10px 16px; background:var(--pale); border-radius:6px; border-left:4px solid var(--green); display:flex; justify-content:space-between; align-items:center;">
+      <span style="font-size:14px; color:var(--navy);"><strong>Arsitektur Terisolasi:</strong> Setiap dependensi dikurasi secara presisi dan bebas dependensi gemuk/wrapper rapuh, menjamin startup Spring Boot cepat (&lt; 2.5s) dan memori efisien.</span>
+      <span class="badge-pass">Verified pom.xml</span>
+    </div>
+
+    <footer>
+      <span>EKSAD · SYSTEM ARCHITECTURE &amp; TECH STACK</span>
+      <span>03 / 12</span>
+    </footer>
+  </section>
+
+  <!-- SLIDE 4: STRUKTUR 3 LAYER BACKEND (PRESENTATION, SERVICE, PERSISTENCE) -->
+  <section class="slide" aria-label="Slide 4" id="slide-4">
+    <span class="tag">STRUKTUR BACKEND</span>
+    <span class="brand-text">EKSAD</span>
+    <h1>Bedah 3 Layer Backend &amp; Isi Folder</h1>
+    <p class="lead">Pemisahan kode secara modular pada Java Spring Boot untuk menjamin prinsip <b>Single Responsibility</b> dan kemudahan pemeliharaan.</p>
+
+    <div class="cols-3">
+      <!-- 1. PRESENTATION LAYER -->
+      <div class="card card-accent">
+        <h3 style="font-size:18px;">1. Presentation Layer</h3>
+        <p style="font-size:14px; margin:4px 0 10px; color:var(--navy); font-weight:600;">Pintu masuk komunikasi Web / HTTP API</p>
+        <div style="font-size:14px; line-height:1.5; color:var(--muted);">
+          <div style="margin-bottom:8px;">
+            <strong style="color:var(--navy);">📁 controller/</strong><br>
+            Menangani routing endpoint, menerima payload HTTP, dan menentukan status response (200, 201, 204).
+          </div>
+          <div style="margin-bottom:8px;">
+            <strong style="color:var(--navy);">📁 dto/</strong><br>
+            Kontrak data input (RequestDTO dengan anotasi <code>@Valid</code>) dan data output (ResponseDTO). Memisahkan representasi luar dari database.
+          </div>
+          <div>
+            <strong style="color:var(--navy);">📁 exception/</strong><br>
+            Global Exception Handler menangkap error secara terpusat dan mengembalikan JSON error yang konsisten.
+          </div>
+        </div>
+      </div>
+
+      <!-- 2. SERVICE LAYER -->
+      <div class="card card-accent">
+        <h3 style="font-size:18px;">2. Service Layer</h3>
+        <p style="font-size:14px; margin:4px 0 10px; color:var(--navy); font-weight:600;">Pusat logika bisnis &amp; aturan akses</p>
+        <div style="font-size:14px; line-height:1.5; color:var(--muted);">
+          <div style="margin-bottom:12px;">
+            <strong style="color:var(--navy);">📄 Interface (cth: TimesheetService)</strong><br>
+            Kontrak abstraksi operasi bisnis. Controller hanya memanggil interface ini tanpa mengetahui implementasi internalnya (Loose Coupling).
+          </div>
+          <div>
+            <strong style="color:var(--navy);">📁 impl/ (TimesheetServiceImpl)</strong><br>
+            Eksekutor aturan bisnis nyata: memeriksa kepemilikan data (anti-IDOR), boundary tanggal, kalkulasi durasi, dan memanggil repository.
+          </div>
+        </div>
+      </div>
+
+      <!-- 3. PERSISTENCE LAYER -->
+      <div class="card card-accent">
+        <h3 style="font-size:18px;">3. Persistence Layer</h3>
+        <p style="font-size:14px; margin:4px 0 10px; color:var(--navy); font-weight:600;">Interaksi langsung dengan database</p>
+        <div style="font-size:14px; line-height:1.5; color:var(--muted);">
+          <div style="margin-bottom:12px;">
+            <strong style="color:var(--navy);">📁 entity/</strong><br>
+            Cetak biru skema tabel database (PostgreSQL) yang dipetakan oleh JPA/Hibernate (<code>users</code>, <code>projects</code>, <code>timesheets</code>).
+          </div>
+          <div>
+            <strong style="color:var(--navy);">📁 repository/</strong><br>
+            Interface turunan <code>JpaRepository</code> untuk mengeksekusi operasi CRUD dan kueri SQL/JPQL agregasi rekapitulasi.
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <footer>
+      <span>EKSAD · BACKEND 3-LAYER INTERNALS</span>
+      <span>04 / 12</span>
+    </footer>
+  </section>
+
+  <!-- SLIDE 5: HASIL PENGUJIAN FUNGSIONAL (AT-01 S/D AT-05) -->
+  <section class="slide" aria-label="Slide 5" id="slide-5">
+    <span class="tag">PENGUJIAN FUNGSIONAL</span>
+    <span class="brand-text">EKSAD</span>
+    <h1>Hasil Verifikasi Fungsional (AT-01 s/d AT-05)</h1>
+    <p class="lead">Seluruh acceptance criteria utama yang disyaratkan PRD telah diuji dengan status <b>100% Lulus (PASS)</b>.</p>
+
+    <table>
+      <thead>
+        <tr>
+          <th style="width:75px;">ID</th>
+          <th style="width:160px;">Fitur</th>
+          <th>Skenario Pengujian</th>
+          <th style="width:280px;">Expected Behavior</th>
+          <th style="width:80px;">Status</th>
+        </tr>
+      </thead>
+      <tbody>
+        <tr>
+          <td><strong>AT-01</strong></td>
+          <td>Auth &amp; Sesi</td>
+          <td>Login aktif/nonaktif, uji password salah, verifikasi proteksi pasca logout.</td>
+          <td>Pesan error generik (mencegah enumerasi user), token ditolak setelah logout.</td>
+          <td><span class="badge-pass">PASS</span></td>
+        </tr>
+        <tr>
+          <td><strong>AT-02</strong></td>
+          <td>User Management</td>
+          <td>Admin membuat akun, validasi email ganda, dan pembatasan akses user biasa.</td>
+          <td>Email ganda mengembalikan HTTP 409 Conflict, non-admin ditolak HTTP 403.</td>
+          <td><span class="badge-pass">PASS</span></td>
+        </tr>
+        <tr>
+          <td><strong>AT-03</strong></td>
+          <td>CRUD Timesheet</td>
+          <td>Input durasi 90 menit vs durasi tidak valid (0, negatif, pecahan).</td>
+          <td>Durasi positif tersimpan; durasi 0/negatif/pecahan ditolak HTTP 400.</td>
+          <td><span class="badge-pass">PASS</span></td>
+        </tr>
+        <tr>
+          <td><strong>AT-04</strong></td>
+          <td>Hak Akses &amp; IDOR</td>
+          <td>User biasa mencoba membaca/mengubah/menghapus timesheet milik user lain.</td>
+          <td>Sistem mengunci kepemilikan dari sesi token; request asing ditolak (HTTP 403).</td>
+          <td><span class="badge-pass">PASS</span></td>
+        </tr>
+        <tr>
+          <td><strong>AT-05</strong></td>
+          <td>Rekapitulasi Math</td>
+          <td>Filter rentang tanggal inklusif, tanggal terbalik (from &gt; to), format jam-menit.</td>
+          <td>Total menit dan format jam-menit akurat; rentang terbalik ditolak HTTP 400.</td>
+          <td><span class="badge-pass">PASS</span></td>
+        </tr>
+      </tbody>
+    </table>
+
+    <footer>
+      <span>EKSAD · ACCEPTANCE TESTS</span>
+      <span>05 / 12</span>
+    </footer>
+  </section>
+
+  <!-- SLIDE 6: DEMO PERHITUNGAN REKAPITULASI (BERSIH & RAPI) -->
+  <section class="slide" aria-label="Slide 6" id="slide-6">
+    <span class="tag">VERIFIKASI REKAP</span>
+    <span class="brand-text">EKSAD</span>
+    <h1>Demo Perhitungan Rekapitulasi (AT-05)</h1>
+    <p class="lead">Pengujian kalkulasi akumulasi durasi pada user, project, dan tanggal yang sama melalui 3 tahapan mutasi data.</p>
+
+    <div class="totals">
+      <div>
+        <p>Langkah 1: Tambah 2 Entri</p>
+        <strong>120<span> menit</span></strong>
+        <p style="color:var(--muted); font-size:15px; margin-top:10px; font-weight:normal;">
+          90 menit + 30 menit (2 aktivitas)<br>
+          <strong>Konversi:</strong> 2 jam 0 menit
+        </p>
+      </div>
+      <i>&rarr;</i>
+      <div>
+        <p>Langkah 2: Ubah Entri Pertama</p>
+        <strong>90<span> menit</span></strong>
+        <p style="color:var(--muted); font-size:15px; margin-top:10px; font-weight:normal;">
+          60 menit + 30 menit (2 aktivitas)<br>
+          <strong>Konversi:</strong> 1 jam 30 menit
+        </p>
+      </div>
+      <i>&rarr;</i>
+      <div>
+        <p>Langkah 3: Hapus Entri Kedua</p>
+        <strong>60<span> menit</span></strong>
+        <p style="color:var(--muted); font-size:15px; margin-top:10px; font-weight:normal;">
+          60 menit (1 aktivitas tersisa)<br>
+          <strong>Konversi:</strong> 1 jam 0 menit
+        </p>
+      </div>
+    </div>
+
+    <div style="margin-top:20px; padding:16px 20px; background:var(--pale); border-left:4px solid var(--blue); border-radius:0 6px 6px 0;">
+      <p style="margin:0; font-size:16px; color:var(--navy); line-height:1.5;">
+        <strong>Kepatuhan SQL Agregasi:</strong> Kueri menggunakan <code>COALESCE(SUM(duration_minutes), 0)</code> sehingga saat rentang tanggal tidak memiliki entri, sistem secara deterministik mengembalikan total 0 menit (HTTP 200 OK) tanpa memicu null pointer exception.
+      </p>
+    </div>
+
+    <footer>
+      <span>EKSAD · DEMO PERHITUNGAN REKAP</span>
+      <span>06 / 12</span>
+    </footer>
+  </section>
+
+  <!-- SLIDE 7: REAL-TIME CDC PIPELINE (BERSIH TANPA KOTAK MENUMPUK DI BAWAH) -->
+  <section class="slide" aria-label="Slide 7" id="slide-7">
+    <span class="tag">EVENT-DRIVEN ARCHITECTURE</span>
+    <span class="brand-text">EKSAD</span>
+    <h1>Pipeline CDC PostgreSQL WAL ke MongoDB</h1>
+    <p class="lead">Sinkronisasi data real-time berbasis log mutasi internal database tanpa membebani server dengan query polling berulang.</p>
+
+    <div class="flow" style="margin-top:40px;">
+      <div class="step">
+        <strong>1. PostgreSQL WAL</strong>
+        <span>Setiap transaksi DML yang berhasil di-commit dicatat ke Write-Ahead Log (WAL) level disk oleh PostgreSQL.</span>
+      </div>
+      <span class="arrow">&rarr;</span>
+      <div class="step">
+        <strong>2. Logical Decoding</strong>
+        <span>Replication slot menggunakan plugin <code>test_decoding</code> untuk menerjemahkan log transaksi biner menjadi event logis.</span>
+      </div>
+      <span class="arrow">&rarr;</span>
+      <div class="step">
+        <strong>3. Python Worker</strong>
+        <span>Worker (<code>psycopg2</code> replication connection) membaca stream event secara terus-menerus dan memparsing data entri.</span>
+      </div>
+      <span class="arrow">&rarr;</span>
+      <div class="step">
+        <strong>4. MongoDB Read-Model</strong>
+        <span>Worker menyimpan dokumen proyeksi ke MongoDB collection <code>timesheet_projection</code> menggunakan ID sumber sebagai <code>_id</code>.</span>
+      </div>
+    </div>
+
+    <footer>
+      <span>EKSAD · CDC PIPELINE ARCHITECTURE</span>
+      <span>07 / 12</span>
+    </footer>
+  </section>
+
+  <!-- SLIDE 8: TOLERANSI KEGAGALAN & DATA REAL AUDIT -->
+  <section class="slide" aria-label="Slide 8" id="slide-8">
+    <span class="tag">RELIABILITY &amp; RECOVERY</span>
+    <span class="brand-text">EKSAD</span>
+    <h1>Toleransi Gagal &amp; Audit Konsistensi Data</h1>
+    <p class="lead">Pengujian crash recovery worker (AT-07, AT-08) dan verifikasi paritas data nyata antara PostgreSQL dan MongoDB (AT-09).</p>
+
+    <div class="cols">
+      <div>
+        <h3>Mekanisme LSN Checkpoint</h3>
+        <div class="card card-accent" style="margin-top:10px;">
+          <ul style="margin:0; padding-left:18px; font-size:15px; line-height:1.55; color:var(--muted);">
+            <li><strong>Pointer Tracking:</strong> Worker menyimpan checkpoint Log Sequence Number (LSN) terakhir di MongoDB hanya setelah dokumen berhasil ditulis.</li>
+            <li><strong>Restart Recovery:</strong> Jika worker dihentikan mendadak saat transaksi berlangsung, saat dinyalakan kembali worker otomatis melanjutkan pembacaan dari LSN terakhir.</li>
+            <li><strong>Idempotent Upsert:</strong> Operasi penulisan menggunakan <code>replace_one(..., upsert=True)</code> mencegah munculnya data duplikat saat terjadi event replay.</li>
+          </ul>
+        </div>
+      </div>
+
+      <div>
+        <h3>Audit Paritas Data Riil (AT-09)</h3>
+        <div class="card card-red" style="margin-top:10px;">
+          <p style="font-size:14px; margin:0 0 8px; color:var(--navy); font-weight:600;">Hasil Eksekusi <code>reconcile.py</code> (PostgreSQL vs MongoDB):</p>
+          <table style="font-size:13px; margin-top:4px;">
+            <thead>
+              <tr><th>Parameter Audit</th><th>PostgreSQL (OLTP)</th><th>MongoDB (Read)</th></tr>
+            </thead>
+            <tbody>
+              <tr><td>Total Entri Data</td><td>2 Baris Aktivitas</td><td>2 Dokumen Proyeksi</td></tr>
+              <tr><td>Total Durasi Kerja</td><td>2 Jam 30 Mnt (150 Mnt)</td><td>2 Jam 30 Mnt (150 Mnt)</td></tr>
+              <tr><td>Rincian Entri</td><td colspan="2" style="font-size:12px; color:var(--muted);">Aktivitas 1 (90 mnt) + Aktivitas 2 (60 mnt) = 2,5 Jam Kerja</td></tr>
+              <tr><td>Selisih / Drift</td><td>0 (Zero Drift)</td><td>0 (Zero Drift)</td></tr>
+              <tr><td>Status Paritas</td><td colspan="2" style="text-align:center; font-weight:bold; color:var(--green);">100% PERFECT PARITY</td></tr>
+            </tbody>
+          </table>
+        </div>
+      </div>
+    </div>
+
+    <footer>
+      <span>EKSAD · CRASH RECOVERY &amp; PARITY</span>
+      <span>08 / 12</span>
+    </footer>
+  </section>
+
+  <!-- SLIDE 9: ORKESTRASI DOCKER & FLEKSIBILITAS SERVICE -->
+  <section class="slide" aria-label="Slide 9" id="slide-9">
+    <span class="tag">DOCKER ORCHESTRATION</span>
+    <span class="brand-text">EKSAD</span>
+    <h1>Orkestrasi Docker &amp; Eksekusi Selektif</h1>
+    <p class="lead">Mendukung <b>Full Multi-Container Stack</b> maupun <b>eksekusi kontainer tertentu</b> sesuai panduan README.</p>
+
+    <div class="cols" style="gap:28px; margin-top:10px;">
+      <!-- Opsi 1: Full Stack -->
+      <div>
+        <h3>1. Full Multi-Container (Semua Service)</h3>
+        <p style="font-size:14px; margin:4px 0 8px; color:var(--muted);">Menjalankan seluruh 5 kontainer terisolasi sekaligus tanpa dependensi host:</p>
+        <div style="background:#221F1F; color:#60a5fa; padding:12px 14px; border-radius:6px; font-family:monospace; font-size:13px; line-height:1.5;">
+          <span style="color:#a7bad1;"># Salin env &amp; build seluruh service</span><br>
+          <span style="color:#f87171;">cp</span> .env.example .env<br>
+          <span style="color:#facc15;">docker compose</span> up --build -d
+        </div>
+        <div style="margin-top:10px; font-size:13px; line-height:1.5; color:var(--muted);">
+          <strong>5 Kontainer:</strong> <code>postgres</code> (5432), <code>mongodb</code> (27017), <code>timesheet-api</code> (8080), <code>timesheet-web</code> (5173), <code>timesheet-cdc</code> (Worker).
+        </div>
+      </div>
+
+      <!-- Opsi 2: Selective Service Execution -->
+      <div>
+        <h3>2. Eksekusi Kontainer Tertentu (Sesuai README)</h3>
+        <p style="font-size:14px; margin:4px 0 8px; color:var(--muted);">Fleksibilitas mengontrol service secara parsial untuk debugging &amp; testing:</p>
+        <div style="background:#221F1F; color:#a7bad1; padding:12px 14px; border-radius:6px; font-family:monospace; font-size:12px; line-height:1.6;">
+          <span style="color:#60a5fa;"># 1. Jalankan Database Saja (Local Dev Hybrid):</span><br>
+          <span style="color:#facc15;">docker compose</span> up -d postgres mongodb<br><br>
+          <span style="color:#60a5fa;"># 2. Re-build Frontend Saja (Pasca Edit UI):</span><br>
+          <span style="color:#facc15;">docker compose</span> up --build -d timesheet-web<br><br>
+          <span style="color:#60a5fa;"># 3. Simulasi Crash / Matikan CDC Worker (Uji AT-07):</span><br>
+          <span style="color:#facc15;">docker compose</span> stop timesheet-cdc
+        </div>
+      </div>
+    </div>
+
+    <div style="margin-top:16px; padding:10px 16px; background:var(--pale); border-radius:6px; border-left:4px solid var(--blue); display:flex; justify-content:space-between; align-items:center;">
+      <span style="font-size:14px; color:var(--navy);"><strong>Modularitas Runtime:</strong> Evaluator dapat menguji skenario parsial seperti failover crash recovery (AT-07) hanya dengan mematikan/menyalakan kontainer spesifik tanpa mengganggu kontainer database.</span>
+      <span class="badge-scope">Multi-Mode</span>
+    </div>
+
+    <footer>
+      <span>EKSAD · DOCKER ORCHESTRATION</span>
+      <span>09 / 12</span>
+    </footer>
+  </section>
+
+  <!-- SLIDE 10: INISIATIF EKSPLORASI MANDIRI -->
+  <section class="slide" aria-label="Slide 10" id="slide-10">
+    <span class="tag">BEYOND REQUIREMENTS</span>
+    <span class="brand-text">EKSAD</span>
+    <h1>Inisiatif Eksplorasi Mandiri</h1>
+    <p class="lead">Peningkatan fungsionalitas dan keamanan yang diterapkan untuk melengkapi kebutuhan aplikasi dunia nyata.</p>
+
+    <div class="feature-grid">
+      <div class="feature-item">
+        <h3>1. Manajemen Project Dinamis untuk Admin</h3>
+        <p>Menambahkan endpoint dan form antarmuka bagi Admin untuk menambah dan menonaktifkan kode project baru secara langsung tanpa perlu menyunting database manual.</p>
+      </div>
+      <div class="feature-item">
+        <h3>2. Safe Inactivation (Integritas Data)</h3>
+        <p>Mencegah penghapusan fisik (hard-delete) pada user atau project yang memiliki catatan timesheet historis demi menjaga keutuhan audit trail.</p>
+      </div>
+      <div class="feature-item">
+        <h3>3. Proteksi Anti Self-Lockout</h3>
+        <p>Validasi backend yang mencegah seorang Admin yang sedang login menonaktifkan akunnya sendiri, menjaga ketersediaan akses superuser pada sistem.</p>
+      </div>
+      <div class="feature-item">
+        <h3>4. Validasi Tanggal Masa Depan</h3>
+        <p>Pemeriksaan domain tanggal yang menolak input timesheet dengan tanggal melampaui hari ini untuk mencegah entri jam kerja fiktif.</p>
+      </div>
+    </div>
+
+    <footer>
+      <span>EKSAD · ENGINEERING INITIATIVES</span>
+      <span>10 / 12</span>
+    </footer>
+  </section>
+
+  <!-- SLIDE 11: METODOLOGI AI ENGINEERING BERDISIPLIN -->
+  <section class="slide" aria-label="Slide 11" id="slide-11">
+    <span class="tag">AI GOVERNANCE</span>
+    <span class="brand-text">EKSAD</span>
+    <h1>Metodologi AI Engineering &amp; Prompt Log</h1>
+    <p class="lead">Pengembangan dengan pendampingan AI secara disiplin, bertahap, dan berlandaskan pemahaman penuh arsitektur.</p>
+
+    <div class="cols">
+      <div>
+        <h3>Dekomposisi Modular (Macro-to-Micro)</h3>
+        <div class="card card-accent" style="margin-top:10px;">
+          <ul style="margin:0; padding-left:18px; font-size:15px; line-height:1.55; color:var(--muted);">
+            <li><strong>Pengerjaan Bertahap:</strong> Memecah masalah ke dalam fase terisolasi (Setup Lingkungan &rarr; Backend Core &rarr; Frontend UI &rarr; Validasi Test &rarr; CDC Engine).</li>
+            <li><strong>Anti One-Shot Generation:</strong> Menghindari pembuatan kode masif sekaligus tanpa pengujian unit pada tiap komponen.</li>
+            <li><strong>Bedah Anatomi Kode:</strong> Menganalisis alokasi resource, penanganan I/O, dan kompleksitas algoritma pada setiap implementasi penting.</li>
+          </ul>
+        </div>
+      </div>
+
+      <div>
+        <h3>Keputusan Arsitektur Mandiri</h3>
+        <div class="card card-red" style="margin-top:10px;">
+          <ul style="margin:0; padding-left:18px; font-size:15px; line-height:1.55; color:var(--muted);">
+            <li><strong>Efisiensi Komputasi:</strong> Memilih logical decoding native PostgreSQL daripada menambahkan message broker berat (seperti Kafka) untuk kebutuhan lab.</li>
+            <li><strong>Koreksi Logika:</strong> Menolak saran struktur data relasional di MongoDB dan memilih denormalisasi agar kueri baca rekap berjalan optimal.</li>
+            <li><strong>Validasi Input Ketat:</strong> Menambahkan sanitasi eksplisit pada durasi (mencegah desimal dan nilai non-positif).</li>
+          </ul>
+        </div>
+      </div>
+    </div>
+
+    <footer>
+      <span>EKSAD · AI GOVERNANCE</span>
+      <span>11 / 12</span>
+    </footer>
+  </section>
+
+  <!-- SLIDE 12: PENUTUP & TANYA JAWAB (LINK GITHUB REPO & SWAGGER) -->
+  <section class="slide" aria-label="Slide 12" id="slide-12">
+    <span class="tag">PENUTUP & DEMO</span>
+    <span class="brand-text">EKSAD</span>
+    <h1>Sesi Tanya Jawab &amp; Demo Langsung</h1>
+    <p class="lead">Seluruh kode sumber, dokumentasi pengujian, dan antarmuka API siap didemonstrasikan secara langsung.</p>
+
+    <div class="card card-accent" style="margin-top:20px; padding:24px 28px;">
+      <h3 style="font-size:20px; margin-bottom:14px;">Tautan Deliverables Resmi:</h3>
+      <div style="font-size:16px; line-height:1.8; color:var(--navy);">
+        <div>
+          <strong>Repository GitHub:</strong><br>
+          <a href="https://github.com/akmalaufa/timesheet-project.git" target="_blank" style="color:var(--blue); font-weight:bold; text-decoration:none; font-family:monospace; font-size:17px;">
+            https://github.com/akmalaufa/timesheet-project.git
+          </a>
+        </div>
+        <div style="margin-top:10px;">
+          <strong>Swagger OpenAPI Documentation:</strong><br>
+          <span style="font-family:monospace; color:var(--muted);">http://localhost:8080/swagger-ui.html</span>
+        </div>
+        <div style="margin-top:10px;">
+          <strong>Dokumentasi Pengujian:</strong> <code>TEST_REPORT.md</code> (10/10 Acceptance Tests Passed)
+        </div>
+        <div style="margin-top:6px;">
+          <strong>Panduan Instalasi:</strong> <code>README.md</code> (Fresh-Clone Verified)
+        </div>
+      </div>
+    </div>
+
+    <div style="margin-top:30px; background:var(--navy); color:white; padding:18px 24px; border-radius:6px; display:flex; justify-content:space-between; align-items:center;">
+      <span style="font-size:18px;">Terima kasih atas kesempatan dan evaluasi pada program <strong>EKSAD Technology</strong>.</span>
+      <span style="font-size:17px; color:#93bfff; font-weight:bold;">Akmal</span>
+    </div>
+
+    <footer>
+      <span>EKSAD · PENUTUP</span>
+      <span>12 / 12</span>
+    </footer>
+  </section>
+
+</div>
+</main>
+
+<nav aria-label="Navigasi presentasi">
+  <button id="prev" aria-label="Slide sebelumnya">&larr;</button>
+  <span id="position" aria-live="polite"></span>
+  <button id="next" aria-label="Slide berikutnya">&rarr;</button>
+  <button id="read">Baca semua</button>
+  <button id="full">Fullscreen</button>
+</nav>
+
+<script>
+  const slides = [...document.querySelectorAll('.slide')];
+  let index = Math.max(0, Math.min(slides.length - 1, Number(location.hash.slice(1) || 1) - 1));
+
+  function show(i) {
+    index = Math.max(0, Math.min(slides.length - 1, i));
+    slides.forEach((s, n) => {
+      s.classList.toggle('active', n === index);
+      s.setAttribute('aria-hidden', String(!document.body.classList.contains('reading') && n !== index));
+    });
+    document.getElementById('position').textContent = (index + 1) + ' / ' + slides.length;
+    history.replaceState(null, '', '#' + (index + 1));
+  }
+
+  function resize() {
+    if (document.body.classList.contains('reading')) return;
+    const scale = Math.min(innerWidth / 1280, (innerHeight - 68) / 720);
+    const v = document.getElementById('viewport');
+    document.getElementById('stage').style.transform = 'scale(' + scale + ')';
+    v.style.left = ((innerWidth - 1280 * scale) / 2) + 'px';
+    v.style.top = Math.max(0, (innerHeight - 68 - 720 * scale) / 2) + 'px';
+  }
+
+  document.getElementById('prev').onclick = () => show(index - 1);
+  document.getElementById('next').onclick = () => show(index + 1);
+  document.getElementById('read').onclick = () => {
+    const reading = document.body.classList.toggle('reading');
+    document.getElementById('read').textContent = reading ? 'Mode presentasi' : 'Baca semua';
+    show(index);
+    resize();
+  };
+  document.getElementById('full').onclick = async () => {
+    if (document.fullscreenElement) await document.exitFullscreen();
+    else await document.documentElement.requestFullscreen();
+  };
+
+  addEventListener('keydown', e => {
+    if (e.target.tagName === 'BUTTON') return;
+    if (['ArrowRight', 'PageDown', ' '].includes(e.key)) {
+      e.preventDefault();
+      show(index + 1);
+    }
+    if (['ArrowLeft', 'PageUp'].includes(e.key)) {
+      e.preventDefault();
+      show(index - 1);
+    }
+    if (e.key === 'Home') show(0);
+    if (e.key === 'End') show(slides.length - 1);
+  });
+
+  addEventListener('resize', resize);
+  show(index);
+  resize();
+</script>
+</body>
+</html>

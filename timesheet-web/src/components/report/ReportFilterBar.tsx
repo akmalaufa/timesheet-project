@@ -1,5 +1,5 @@
-import { useState, type FormEvent } from 'react';
-import { Calendar, Briefcase, Users, Filter, RotateCcw, AlertCircle } from 'lucide-react';
+import { useEffect, useRef, useState } from 'react';
+import { Calendar, Briefcase, Users, RotateCcw, AlertCircle, Loader2 } from 'lucide-react';
 import { useAuth } from '../../context';
 import { useProjects, useUsers } from '../../hooks';
 import type { ReportFilterParams } from '../../types';
@@ -9,6 +9,8 @@ interface ReportFilterBarProps {
   onFilterChange: (newParams: ReportFilterParams) => void;
   isLoading: boolean;
 }
+
+const DATE_DEBOUNCE_MS = 300;
 
 export const ReportFilterBar = ({
   filterParams,
@@ -26,22 +28,78 @@ export const ReportFilterBar = ({
   const [projectId, setProjectId] = useState<number | ''>(filterParams.projectId || '');
   const [userId, setUserId] = useState<number | ''>(filterParams.userId || '');
 
+  const debounceTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+
   // Validasi lokal: Tanggal awal tidak boleh lebih besar dari tanggal akhir
   const isDateReversed = Boolean(dateFrom && dateTo && dateFrom > dateTo);
 
-  const handleSubmit = (e: FormEvent) => {
-    e.preventDefault();
-    if (isDateReversed) return;
+  useEffect(() => {
+    return () => {
+      if (debounceTimerRef.current) {
+        clearTimeout(debounceTimerRef.current);
+      }
+    };
+  }, []);
 
-    onFilterChange({
-      dateFrom: dateFrom || undefined,
-      dateTo: dateTo || undefined,
-      projectId: projectId === '' ? undefined : Number(projectId),
-      userId: userId === '' ? undefined : Number(userId),
-    });
+  const emitFilterChange = (
+    nextDateFrom: string,
+    nextDateTo: string,
+    nextProjectId: number | '',
+    nextUserId: number | '',
+    debounceMs = 0
+  ) => {
+    if (debounceTimerRef.current) {
+      clearTimeout(debounceTimerRef.current);
+      debounceTimerRef.current = null;
+    }
+
+    if (nextDateFrom && nextDateTo && nextDateFrom > nextDateTo) {
+      return;
+    }
+
+    const payload: ReportFilterParams = {
+      dateFrom: nextDateFrom || undefined,
+      dateTo: nextDateTo || undefined,
+      projectId: nextProjectId === '' ? undefined : Number(nextProjectId),
+      userId: nextUserId === '' ? undefined : Number(nextUserId),
+    };
+
+    if (debounceMs > 0) {
+      debounceTimerRef.current = setTimeout(() => {
+        onFilterChange(payload);
+      }, debounceMs);
+    } else {
+      onFilterChange(payload);
+    }
+  };
+
+  const handleDateFromChange = (value: string) => {
+    setDateFrom(value);
+    emitFilterChange(value, dateTo, projectId, userId, DATE_DEBOUNCE_MS);
+  };
+
+  const handleDateToChange = (value: string) => {
+    setDateTo(value);
+    emitFilterChange(dateFrom, value, projectId, userId, DATE_DEBOUNCE_MS);
+  };
+
+  const handleProjectChange = (rawValue: string) => {
+    const nextProjectId = rawValue === '' ? '' : Number(rawValue);
+    setProjectId(nextProjectId);
+    emitFilterChange(dateFrom, dateTo, nextProjectId, userId);
+  };
+
+  const handleUserChange = (rawValue: string) => {
+    const nextUserId = rawValue === '' ? '' : Number(rawValue);
+    setUserId(nextUserId);
+    emitFilterChange(dateFrom, dateTo, projectId, nextUserId);
   };
 
   const handleReset = () => {
+    if (debounceTimerRef.current) {
+      clearTimeout(debounceTimerRef.current);
+      debounceTimerRef.current = null;
+    }
     setDateFrom('');
     setDateTo('');
     setProjectId('');
@@ -60,7 +118,7 @@ export const ReportFilterBar = ({
         </div>
       )}
 
-      <form onSubmit={handleSubmit} className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3.5">
+      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3.5">
         {/* Filter Tanggal Dari */}
         <div>
           <label htmlFor="dateFrom" className="block text-[11px] font-semibold text-slate-700 mb-1">
@@ -74,8 +132,8 @@ export const ReportFilterBar = ({
               id="dateFrom"
               type="date"
               value={dateFrom}
-              onChange={(e) => setDateFrom(e.target.value)}
-              className="block w-full rounded-lg border border-slate-300 pl-8 pr-2.5 py-1.5 text-xs text-slate-900 focus:border-slate-900 focus:outline-none focus:ring-1 focus:ring-slate-900"
+              onChange={(e) => handleDateFromChange(e.target.value)}
+              className="block w-full rounded-lg border border-slate-300 pl-8 pr-2.5 py-1.5 text-xs text-slate-900 focus:border-[#1C5DA7] focus:outline-none focus:ring-1 focus:ring-[#1C5DA7]"
             />
           </div>
         </div>
@@ -93,8 +151,8 @@ export const ReportFilterBar = ({
               id="dateTo"
               type="date"
               value={dateTo}
-              onChange={(e) => setDateTo(e.target.value)}
-              className="block w-full rounded-lg border border-slate-300 pl-8 pr-2.5 py-1.5 text-xs text-slate-900 focus:border-slate-900 focus:outline-none focus:ring-1 focus:ring-slate-900"
+              onChange={(e) => handleDateToChange(e.target.value)}
+              className="block w-full rounded-lg border border-slate-300 pl-8 pr-2.5 py-1.5 text-xs text-slate-900 focus:border-[#1C5DA7] focus:outline-none focus:ring-1 focus:ring-[#1C5DA7]"
             />
           </div>
         </div>
@@ -111,9 +169,9 @@ export const ReportFilterBar = ({
             <select
               id="filterProject"
               value={projectId}
-              onChange={(e) => setProjectId(e.target.value === '' ? '' : Number(e.target.value))}
+              onChange={(e) => handleProjectChange(e.target.value)}
               disabled={isProjectsLoading}
-              className="block w-full rounded-lg border border-slate-300 pl-8 pr-6 py-1.5 text-xs text-slate-900 focus:border-slate-900 focus:outline-none focus:ring-1 focus:ring-slate-900 bg-white"
+              className="block w-full rounded-lg border border-slate-300 pl-8 pr-6 py-1.5 text-xs text-slate-900 focus:border-[#1C5DA7] focus:outline-none focus:ring-1 focus:ring-[#1C5DA7] bg-white"
             >
               <option value="">Semua Proyek</option>
               {projects.map((proj) => (
@@ -138,9 +196,9 @@ export const ReportFilterBar = ({
               <select
                 id="filterUser"
                 value={userId}
-                onChange={(e) => setUserId(e.target.value === '' ? '' : Number(e.target.value))}
+                onChange={(e) => handleUserChange(e.target.value)}
                 disabled={isUsersLoading}
-                className="block w-full rounded-lg border border-slate-300 pl-8 pr-6 py-1.5 text-xs text-slate-900 focus:border-slate-900 focus:outline-none focus:ring-1 focus:ring-slate-900 bg-white"
+                className="block w-full rounded-lg border border-slate-300 pl-8 pr-6 py-1.5 text-xs text-slate-900 focus:border-[#1C5DA7] focus:outline-none focus:ring-1 focus:ring-[#1C5DA7] bg-white"
               >
                 <option value="">Semua Karyawan</option>
                 {users.map((u) => (
@@ -166,30 +224,31 @@ export const ReportFilterBar = ({
           </div>
         )}
 
-        {/* Baris Tombol Aksi Filter */}
-        <div className="sm:col-span-2 lg:col-span-4 flex items-center justify-end gap-2 pt-2 border-t border-slate-100">
-          {hasActiveFilters && (
-            <button
-              type="button"
-              onClick={handleReset}
-              disabled={isLoading}
-              className="inline-flex items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-3 py-1.5 text-xs font-semibold text-slate-600 hover:bg-slate-50 transition-colors cursor-pointer"
-            >
-              <RotateCcw className="h-3.5 w-3.5" />
-              <span>Reset Filter</span>
-            </button>
-          )}
+        {/* Baris Status Sinkronisasi Otomatis & Reset Filter */}
+        {(hasActiveFilters || isLoading) && (
+          <div className="sm:col-span-2 lg:col-span-4 flex items-center justify-between gap-2 pt-2 border-t border-slate-100">
+            <div className="flex items-center gap-1.5 text-[11px] text-slate-500">
+              {isLoading && (
+                <>
+                  <Loader2 className="h-3.5 w-3.5 animate-spin text-[#1C5DA7]" />
+                  <span>Menyinkronkan laporan dari MongoDB...</span>
+                </>
+              )}
+            </div>
 
-          <button
-            type="submit"
-            disabled={isDateReversed || isLoading}
-            className="inline-flex items-center gap-1.5 rounded-lg bg-[#1C5DA7] px-4 py-1.5 text-xs font-semibold text-white shadow-xs hover:bg-[#154B88] disabled:opacity-50 transition-colors cursor-pointer"
-          >
-            <Filter className="h-3.5 w-3.5" />
-            <span>Terapkan Filter</span>
-          </button>
-        </div>
-      </form>
+            {hasActiveFilters && (
+              <button
+                type="button"
+                onClick={handleReset}
+                className="inline-flex items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-3 py-1.5 text-xs font-semibold text-slate-600 hover:bg-slate-50 transition-colors cursor-pointer"
+              >
+                <RotateCcw className="h-3.5 w-3.5" />
+                <span>Reset Filter</span>
+              </button>
+            )}
+          </div>
+        )}
+      </div>
     </div>
   );
 };

@@ -11,8 +11,8 @@
 `project_time_sheeting` adalah platform pengelolaan aktivitas dan durasi kerja proyek (*timesheet*) karyawan berbasis web yang dibangun untuk memenuhi standar seleksi teknis enterprise **EKSAD Technology**.
 
 Platform ini mengadopsi pemisahan tanggung jawab (*Separation of Concerns*) dan pola **CQRS (Command Query Responsibility Segregation)**:
-- **OLTP (Transactional Engine)**: PostgreSQL 16 menangani seluruh operasi transaksional (ACID) penulisan jam kerja, manajemen akun, dan master proyek melalui backend Java 17 Spring Boot.
-- **OLAP (Read-Optimized Projection)**: MongoDB 7.0 bertindak sebagai proyeksi dokumen terdenormalisasi yang dialirkan secara asinkron (*zero-overhead*) dari **PostgreSQL Write-Ahead Log (WAL)** via pipeline Change Data Capture (CDC).
+- **OLTP (Transactional Engine)**: PostgreSQL 16 menangani seluruh operasi transaksional (ACID) penulisan jam kerja, manajemen akun, master proyek, serta validasi otorisasi (*anti-IDOR*) melalui backend Java 17 Spring Boot.
+- **OLAP / Read-Model (Query-Optimized Projection)**: MongoDB 7.0 bertindak sebagai proyeksi dokumen terdenormalisasi (`timesheet_projection`) yang dialirkan secara asinkron (*zero-overhead*) dari **PostgreSQL Write-Ahead Log (WAL)** via pipeline Change Data Capture (CDC), dan dibaca langsung oleh endpoint rekapitulasi `GET /api/reports/timesheets`.
 
 ```mermaid
 flowchart TD
@@ -35,7 +35,8 @@ flowchart TD
     User -->|HTTP / SPA| Web
     Web -->|REST JSON / Bearer JWT| API
     Swagger -->|API Contract Testing| API
-    API -->|JDBC Connection| PG
+    API -->|JDBC OLTP & Auth Check| PG
+    API -->|MongoTemplate Report Read| Mongo
     PG -->|Logical Decoding Stream (test_decoding)| CDC
     CDC -->|Idempotent Upsert (replace_one)| Mongo
 ```
@@ -58,11 +59,11 @@ project_time_sheeting/
 ├── timesheet-api/               # Backend Core Service (Java 17 Spring Boot)
 │   ├── Dockerfile               # Multi-Stage Build (Maven Builder -> JRE 17 Alpine)
 │   ├── .dockerignore            # Isolasi build context Docker
-│   ├── pom.xml                  # Dependensi Spring Boot 4.2.0, JJWT, SpringDoc, Lombok
+│   ├── pom.xml                  # Dependensi Spring Boot 4.2.0, MongoDB, JJWT, SpringDoc
 │   └── src/main/java/com/eksad/timesheet/
-│       ├── presentation/        # Layer Web/API: Controllers, DTOs, Global Exception Handler
-│       ├── service/             # Layer Bisnis: AuthService, TimesheetService, ProjectService
-│       ├── persistence/         # Layer Data: JPA Entities, Repositories, Dynamic Specifications
+│       ├── presentation/        # Layer Web/API: Controllers, DTOs, Global Exception Handler (incl. 503)
+│       ├── service/             # Layer Bisnis: AuthService, TimesheetService, ProjectService, ReportService
+│       ├── persistence/         # Layer Data: JPA Entities/Repositories (PG) & MongoDB Documents
 │       └── security/            # Security: JwtAuthenticationFilter, BCrypt, SecurityConfig
 │
 ├── timesheet-web/               # Frontend Client (React 19 + TypeScript + Vite + Tailwind v4)
@@ -74,6 +75,7 @@ project_time_sheeting/
 │       ├── api/                 # Axios Client & Interceptors (Bearer Token & Error Boundary)
 │       ├── components/          # Reusable UI: Mini Sidebar, Modal, Table, Metric Cards
 │       ├── context/             # AuthContext (Session Persistence & User State)
+│       ├── hooks/               # TanStack Query Hooks & Cache Invalidation Sync
 │       └── pages/               # Views: Login, Timesheets, Projects, Users, Reports
 │
 └── timesheet-cdc/               # Real-Time CDC Pipeline (PostgreSQL WAL -> MongoDB 7.0)
@@ -103,6 +105,7 @@ Seluruh versi di bawah ini telah diverifikasi secara empiris langsung pada file 
 | | SpringDoc OpenAPI | `2.8.5` | Swagger UI 3.0 Documentation |
 | | Dotenv-Java | `3.2.0` | Otomatisasi pembacaan `.env` lokal |
 | | PostgreSQL JDBC Driver | Managed `42.x` | Driver Database Relasional |
+| | Spring Data MongoDB | `5.2.0` (`mongodb-driver-sync 5.13.0`) | Query Read-Model Proyeksi Laporan Rekap |
 | **Frontend Web** | React & React DOM | `19.3.1` | UI Library Core |
 | (`timesheet-web`) | React Router DOM | `7.18.7` | Client-Side SPA Routing |
 | | TanStack React Query | `5.108.4` | Asynchronous Server-State Management |
@@ -296,7 +299,7 @@ Dokumentasi OpenAPI 3.0 interaktif dapat diakses pada: **`http://localhost:8080/
 | `GET` | `/api/timesheets/{id}` | `TimesheetController` | Authenticated | `200 OK` | Detail timesheet (Isolasi IDOR: User lain melempar `403 Forbidden`). |
 | `PUT` | `/api/timesheets/{id}` | `TimesheetController` | Authenticated | `200 OK` | Ubah log kerja (Hanya pemilik entri yang diizinkan, user lain `403`). |
 | `DELETE`| `/api/timesheets/{id}` | `TimesheetController` | Authenticated | `204 No Content` | Hapus log kerja (Hanya pemilik entri yang diizinkan, user lain `403`). |
-| `GET` | `/api/reports/timesheets` | `ReportController` | Authenticated | `200 OK` | Rekapitulasi `SUM(duration_minutes)`. Filter: `date_from`, `date_to`, `project_id`, `user_id`. |
+| `GET` | `/api/reports/timesheets` | `ReportController` | Authenticated | `200 OK` / `503` | Rekapitulasi `SUM(duration_minutes)` membaca langsung dari MongoDB (`timesheet_projection`) dengan validasi role/ID ke PostgreSQL. Mengembalikan `503 Service Unavailable` jika MongoDB mati/tidak siap. Filter: `date_from`, `date_to`, `project_id`, `user_id`. |
 
 ---
 
@@ -325,7 +328,40 @@ docker compose exec timesheet-cdc python reconcile.py
 
 ---
 
-## 9. Laporan Formal Acceptance Testing (AT-01 s/d AT-10)
+## 9. Panduan Koneksi Client Database Lokal (DBeaver & MongoDB Compass)
+
+Seluruh port database pada `docker-compose.yml` di-binding secara ketat ke loopback IPv4 (`127.0.0.1`) agar aman dari jaringan publik namun tetap dapat diakses langsung oleh GUI client di mesin lokal:
+
+### A. PostgreSQL (Write-Model OLTP) via DBeaver
+1. Pastikan kontainer database menyala (`docker compose up -d postgres`).
+2. Buka **DBeaver** &rarr; klik **New Database Connection** &rarr; pilih **PostgreSQL**.
+3. Isi parameter koneksi sesuai konfigurasi `.env` lokal Anda:
+   - **Host:** `127.0.0.1`
+   - **Port:** `5432` (nilai `POSTGRES_PORT`)
+   - **Database:** `timesheet_db` (nilai `POSTGRES_DB`)
+   - **Username:** `postgres` (nilai `POSTGRES_USER`)
+   - **Password:** *(isi sesuai nilai `POSTGRES_PASSWORD` di `.env`)*
+4. Klik **Test Connection** &rarr; **Finish**. Tabel utama berada di schema `public`: `users`, `projects`, dan `timesheets`.
+
+### B. MongoDB (Read-Model Proyeksi CDC) via MongoDB Compass
+1. Pastikan kontainer MongoDB menyala (`docker compose up -d mongodb`).
+2. Buka **MongoDB Compass** &rarr; klik **Add new connection**.
+3. Tempel URI koneksi berikut (sesuaikan username, password, dan nama database dengan `.env`):
+   ```text
+   mongodb://<MONGO_INITDB_ROOT_USERNAME>:<MONGO_INITDB_ROOT_PASSWORD>@127.0.0.1:27017/timesheet_cdc_db?authSource=admin
+   ```
+   *(Contoh dengan nilai mock pada konfigurasi lab: `mongodb://mongoadmin:mongopass@127.0.0.1:27017/timesheet_cdc_db?authSource=admin`)*.
+4. Klik **Save & Connect**.
+   > **Catatan Penting Koneksi MongoDB**:
+   > - Gunakan `127.0.0.1` (bukan `localhost`) untuk menghindari timeout resolusi IPv6 `::1` di Windows karena Docker binding ke IPv4 `127.0.0.1`.
+   > - Parameter **`?authSource=admin` wajib disertakan**, karena kredensial root `MONGO_INITDB_ROOT_USERNAME` didaftarkan oleh image resmi `mongo:7.0` pada database sistem `admin`, bukan di dalam `timesheet_cdc_db`.
+5. Setelah terhubung, buka database **`timesheet_cdc_db`** untuk memeriksa dua collection utama:
+   - `timesheet_projection` (dokumen terdenormalisasi yang dibaca oleh halaman Laporan Rekap).
+   - `cdc_checkpoints` (posisi pointer `last_lsn` terakhir worker CDC).
+
+---
+
+## 10. Laporan Formal Acceptance Testing (AT-01 s/d AT-10)
 
 Untuk membaca rincian lengkap langkah pengujian, hasil observasi empiris, Architectural Decision Records (ADR), keterbatasan sistem yang diketahui (*Known Limitations*), dan catatan evaluasi AI Engineering, silakan buka dokumen resmi:
 

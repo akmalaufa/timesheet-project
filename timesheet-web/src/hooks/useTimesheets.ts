@@ -9,6 +9,16 @@ import type {
 export const useTimesheets = () => {
   const queryClient = useQueryClient();
 
+  const syncCachesAfterMutation = () => {
+    queryClient.invalidateQueries({ queryKey: ['timesheets'] });
+    queryClient.invalidateQueries({ queryKey: ['reports'] });
+
+    // Kompensasi jeda loop polling WAL CDC worker (500ms di worker.py) agar proyeksi MongoDB tersinkron
+    setTimeout(() => {
+      queryClient.invalidateQueries({ queryKey: ['reports'] });
+    }, 700);
+  };
+
   const timesheetsQuery = useQuery<Timesheet[]>({
     queryKey: ['timesheets'],
     queryFn: timesheetApi.getTimesheets,
@@ -17,24 +27,18 @@ export const useTimesheets = () => {
 
   const createMutation = useMutation({
     mutationFn: (payload: TimesheetCreateRequest) => timesheetApi.createTimesheet(payload),
-    onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: ['timesheets'] });
-    },
+    onSuccess: syncCachesAfterMutation,
   });
 
   const updateMutation = useMutation({
     mutationFn: ({ id, payload }: { id: number; payload: TimesheetUpdateRequest }) =>
       timesheetApi.updateTimesheet(id, payload),
-    onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: ['timesheets'] });
-    },
+    onSuccess: syncCachesAfterMutation,
   });
 
   const deleteMutation = useMutation({
     mutationFn: (id: number) => timesheetApi.deleteTimesheet(id),
-    onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: ['timesheets'] });
-    },
+    onSuccess: syncCachesAfterMutation,
   });
 
   return {

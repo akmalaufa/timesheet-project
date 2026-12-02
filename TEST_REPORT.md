@@ -62,6 +62,20 @@ flowchart LR
 7. Tempelkan (*paste*) token pada kotak teks **Value**, lalu klik tombol **Authorize** dan tutup modal (*Close*).
 8. Seluruh endpoint terproteksi (`/api/timesheets`, `/api/reports/timesheets`, `/api/projects`, `/api/users`) kini dapat diuji langsung dari browser dengan satu klik **Try it out** dan **Execute**.
 
+### 2.1 Panduan Koneksi Database Lokal (DBeaver & MongoDB Compass)
+Untuk melakukan inspeksi langsung antara sumber kebenaran transaksional (PostgreSQL) dan proyeksi Read-Model (MongoDB) saat pengujian berlangsung:
+
+1. **PostgreSQL (`127.0.0.1:5432`) via DBeaver:**
+   - **Host / Port:** `127.0.0.1` / `5432`
+   - **Database:** `timesheet_db`
+   - **Username / Password:** `postgres` / *(sesuai `POSTGRES_PASSWORD` di `.env`)*
+2. **MongoDB (`127.0.0.1:27017`) via MongoDB Compass:**
+   - **Connection URI:**
+     ```text
+     mongodb://<MONGO_INITDB_ROOT_USERNAME>:<MONGO_INITDB_ROOT_PASSWORD>@127.0.0.1:27017/timesheet_cdc_db?authSource=admin
+     ```
+   - **Catatan Teknis:** Gunakan `127.0.0.1` (menghindari resolusi IPv6 Windows) dan wajib menyertakan `?authSource=admin` karena user root didaftarkan oleh container `mongo:7.0` di database `admin`. Buka database `timesheet_cdc_db` untuk menginspeksi collection `timesheet_projection` dan `cdc_checkpoints`.
+
 ---
 
 ## 3. Rincian Pengujian Acceptance Test Inti (AT-01 s/d AT-05)
@@ -159,21 +173,25 @@ flowchart LR
 
 ---
 
-### 3.5 AT-05: Rekapitulasi Matematis Jam Kerja & Validasi Filter
-- **Kebutuhan PRD**: `FR-REPORT-01`
-- **Tujuan**: Memverifikasi kalkulasi matematis `SUM(duration_minutes)` secara dinamis, konversi format jam-menit, penanganan filter rentang tanggal terbalik, dan hasil kosong.
-- **Skenario Uji Matematis (Sesuai Contoh PRD Bab 6)**:
-  1. User menambah dua entri pada tanggal yang sama: `90 menit` dan `30 menit`.
+### 3.5 AT-05: Rekapitulasi Matematis Jam Kerja (MongoDB Read-Model), Validasi Filter & Fault Tolerance `503`
+- **Kebutuhan PRD**: `FR-REPORT-01`, Kontrak API Bab 5 (`503 Service Unavailable`)
+- **Tujuan**: Memverifikasi bahwa endpoint `GET /api/reports/timesheets` membaca dan menghitung agregasi langsung dari collection MongoDB `timesheet_projection` (setelah otorisasi role/kepemilikan dicek ke PostgreSQL), memvalidasi filter rentang tanggal terbalik (`400`), serta memastikan sistem melempar `503 Service Unavailable` saat MongoDB mati.
+- **Skenario Uji Matematis & Ketahanan (Sesuai PRD Bab 5 & Bab 6)**:
+  1. User menambah dua entri pada tanggal yang sama: `90 menit` dan `30 menit` (disinkronkan ke MongoDB oleh CDC worker).
   2. User mengubah durasi entri pertama menjadi `60 menit`.
   3. User menghapus entri kedua (`30 menit`).
   4. Pengujian filter tanggal terbalik: `date_from = 2026-11-28` dan `date_to = 2026-11-25`.
+  5. **Uji Ketergantungan MongoDB (`503`)**: Matikan container MongoDB (`docker compose stop mongodb`), lalu akses halaman Laporan Rekap / `GET /api/reports/timesheets` sambil memastikan menu CRUD Timesheets (PostgreSQL) tetap berjalan normal.
+  6. **Uji Pemulihan & Drift Compass**: Nyalakan kembali MongoDB (`docker compose start mongodb`), klik *"Coba Muat Ulang"* pada UI, serta uji penghapusan 1 dokumen manual di MongoDB Compass untuk membuktikan UI Rekap 100% mengikuti state MongoDB (`reconcile.py` mendeteksi `[MISMATCH]` hingga di-reset/re-snapshot).
 - **Hasil yang Diharapkan vs Aktual**:
-  | Langkah Pengujian | Total Menit Ekspektasi | Hasil Total Menit Aktual | Format Jam-Menit | Status |
-  | :--- | :---: | :---: | :---: | :---: |
-  | **Langkah 1** (90m + 30m) | 120 Menit | **120 Menit** | `2 Jam 0 Menit` | PASS |
-  | **Langkah 2** (Update 90m $\rightarrow$ 60m) | 90 Menit | **90 Menit** | `1 Jam 30 Menit` | PASS |
-  | **Langkah 3** (Delete 30m) | 60 Menit | **60 Menit** | `1 Jam 0 Menit` | PASS |
+  | Langkah Pengujian | Total Menit Ekspektasi / HTTP | Hasil Aktual | Format Jam-Menit / Pesan | Status |
+  | :--- | :---: | :---: | :--- | :---: |
+  | **Langkah 1** (90m + 30m) | 120 Menit (`200 OK`) | **120 Menit** (dari MongoDB) | `2 Jam 0 Menit` | PASS |
+  | **Langkah 2** (Update 90m $\rightarrow$ 60m) | 90 Menit (`200 OK`) | **90 Menit** (dari MongoDB) | `1 Jam 30 Menit` | PASS |
+  | **Langkah 3** (Delete 30m) | 60 Menit (`200 OK`) | **60 Menit** (dari MongoDB) | `1 Jam 0 Menit` | PASS |
   | **Langkah 4** (Tanggal Terbalik) | `400 Bad Request` | **`400 Bad Request`** | *"Tanggal awal tidak boleh melewati tanggal akhir"* | PASS |
+  | **Langkah 5** (`stop mongodb`) | `503 Service Unavailable` | **`503 Service Unavailable`** (~3,5 dtk via `serverSelectionTimeoutMS=3000`) | *"Sumber data rekapitulasi (MongoDB) sedang tidak tersedia atau belum siap"* (UI `ReportTable` tampilkan tombol Muat Ulang; CRUD `/api/timesheets` tetap `200/201`) | PASS |
+  | **Langkah 6** (`start mongodb`) | `200 OK` (Pulih) | **`200 OK`** | Halaman Rekap pulih otomatis menampilkan data `timesheet_projection` | PASS |
 - **Status**: **PASS**
 
 ---
@@ -300,12 +318,13 @@ Berikut adalah catatan resmi pertimbangan teknis dan alasan desain arsitektur ya
   - Stateless JWT mengeliminasi kebutuhan session-store terpusat (Redis), memungkinkan penskalaan horizontal backend tanpa *session affinity*.
   - Layer service murni menangani aturan bisnis dan *transaction boundary* (`@Transactional`), bebas dari dependensi HttpServletRequest.
 
-### ADR-02: Dynamic JPA Specification vs Raw SQL Concatenation
-- **Konteks**: Endpoint laporan membutuhkan filter kombinasi dinamis (`date_from`, `date_to`, `project_id`, `user_id`) di mana setiap parameter bersifat opsional.
-- **Keputusan**: Menggunakan `org.springframework.data.jpa.domain.Specification`.
+### ADR-02: Dynamic `MongoTemplate` Criteria untuk CQRS Read-Model & Fail-Fast `503`
+- **Konteks**: Endpoint laporan `GET /api/reports/timesheets` membutuhkan filter kombinasi dinamis (`date_from`, `date_to`, `project_id`, `user_id`) secara opsional, membaca proyeksi terdenormalisasi di MongoDB (`timesheet_projection`), sambil tetap menjaga verifikasi hak akses user dari PostgreSQL.
+- **Keputusan**: Menggunakan `MongoTemplate` dengan `Criteria` dinamis + `Sort` (`work_date DESC, created_at DESC`), menyetel `serverSelectionTimeoutMS=3000` & `connectTimeoutMS=3000`, serta membungkus kegagalan driver MongoDB ke `ReportSourceUnavailableException` (`503 Service Unavailable`).
 - **Justifikasi**:
-  - Mencegah celah kerentanan SQL Injection 100% karena menggunakan parameterized predicates JPA Criteria API.
-  - Kode sangat mudah di-maintain dan diuji secara modular dibanding konkatenasi string SQL manual.
+  - Membebaskan PostgreSQL OLTP dari beban agregasi laporan sekaligus menghindari *JOIN* multi-tabel karena dokumen MongoDB sudah terdenormalisasi.
+  - Tidak memasang `@Transactional` di sekeliling kueri MongoDB mencegah tertahannya koneksi pool HikariCP PostgreSQL selama I/O jaringan ke MongoDB.
+  - Timeout 3 detik membuat kegagalan MongoDB cepat terdeteksi dan membalas HTTP `503` secara rapi sebelum melewati batas timeout 10 detik Axios di frontend.
 
 ### ADR-03: Event-Driven CDC Streaming via PostgreSQL WAL vs Application Dual-Write
 - **Konteks**: Kebutuhan memproyeksikan data timesheet dari PostgreSQL ke MongoDB untuk kebutuhan pelaporan cepat.
@@ -344,7 +363,7 @@ Di samping itu, saya juga memanfaatkan pengerjaan proyek ini sebagai sarana bela
 | **3** | **Toggle Status Proyek Aktif/Nonaktif** | - `PATCH /api/projects/{id}`<br>- Filter `is_active` pada dropdown | **Latihan Pola Archiving Status**: Belajar memahami bagaimana data yang sudah selesai atau tidak aktif dapat disembunyikan dari pilihan dropdown pengisian form jam kerja, namun riwayat historis datanya tetap tersimpan aman di database untuk kebutuhan laporan. |
 | **4** | **Pencegahan Akun Terkunci Sendiri (*Anti Self-Lockout*)** | - `PATCH /api/users/{id}`<br>- Security Context check | **Melatih Kepekaan Edge-Case**: Sebagai latihan mengantisipasi skenario yang berisiko pada sistem (*defensive programming*), saya menambahkan pengecekan agar akun admin yang sedang login tidak dapat menonaktifkan dirinya sendiri secara tidak sengaja. |
 | **5** | **Endpoint Re-Hydration Sesi Pengguna Aktif** | - `GET /api/me`<br>- Axios Interceptors / Context | **Mendalami Siklus Autentikasi SPA**: Belajar memahami cara kerja *state persistence* pada Single Page Application (React) ketika halaman web di-refresh (F5), menggunakan token JWT yang tersimpan untuk memulihkan sesi dan identitas pengguna secara mulus. |
-| **6** | **Filter Rekapitulasi Khusus Per Karyawan Bagi Administrator** | - `GET /api/reports/timesheets?user_id=...` | **Latihan Dynamic JPA Specification**: Melatih kemampuan menyusun kueri dinamis multi-parameter pada Spring Data JPA agar admin dapat menyaring data berdasarkan individu karyawan tertentu selain filter rentang tanggal dan proyek. |
+| **6** | **Filter Rekapitulasi Khusus Per Karyawan Bagi Administrator** | - `GET /api/reports/timesheets?user_id=...` | **Latihan Dynamic `MongoTemplate` Criteria & CQRS Read-Model**: Melatih penyusunan kueri filter dinamis pada `MongoTemplate` terhadap dokumen proyeksi `timesheet_projection` (serta konversi aman `TimesheetProjectionDocument` ke DTO), sambil tetap mengunci validasi otoritas anti-IDOR dari PostgreSQL. |
 | **7** | **Isolasi Mutlak Modifikasi Data Jam Kerja** | - `PUT /api/timesheets/{id}`<br>- `DELETE /api/timesheets/{id}` | **Belajar Batasan Otoritas (Authorization Boundary)**: Memahami konsep tata kelola data di mana peran admin difokuskan pada observabilitas (*Read-Only*), dan dibatasi agar tidak mengubah atau menghapus log jam kerja milik karyawan lain (`403 Forbidden`) demi menghargai keaslian catatan waktu kerja. |
 | **8** | **Pre-Flight Parity Audit Terintegrasi pada Startup CDC Worker** | - `worker.py` (`run_reconciliation()`) | **Mempelajari Alur Otomasi CDC**: Mencoba mengintegrasikan eksekusi fungsi rekonsiliasi data konsistensi di awal startup worker, sehingga status keselarasan data antara PostgreSQL dan MongoDB dapat langsung terpantau di log kontainer tanpa harus berpindah terminal. |
 | **9** | **Dokumentasi Interaktif API (Swagger OpenAPI 3.0)** | - `http://localhost:8080/swagger-ui.html`<br>- SpringDoc OpenAPI v2.8.5 | **Mempelajari Standarisasi Dokumentasi API**: Belajar mengonfigurasi pustaka SpringDoc OpenAPI dan konfigurasi JWT Bearer di Swagger UI agar proses eksplorasi dan verifikasi endpoint menjadi lebih terstruktur dan mudah diuji. |
@@ -358,6 +377,9 @@ Di samping itu, saya juga memanfaatkan pengerjaan proyek ini sebagai sarana bela
    - *Catatan Logika Bisnis*: Pada saat menguji alur input jam kerja, saya menyadari adanya kemungkinan pengisian tanggal masa depan (besok). Sebagai latihan logika validasi, saya menambahkan anotasi `@PastOrPresent` di backend Java dan atribut `max` pada datepicker frontend agar data yang dicatat tetap mencerminkan pekerjaan yang sudah atau sedang berlangsung.
 2. **Karakteristik Disk Retention pada Slot Replikasi PostgreSQL**:
    - *Catatan Replikasi Logis*: Slot replikasi logis pada PostgreSQL akan menahan berkas WAL di disk selama perubahan belum dikonfirmasi oleh worker. Sebagai pemahaman arsitektur, posisi LSN selalu dicatat ke koleksi `cdc_checkpoints` di MongoDB agar ketika proses worker aktif kembali, worker dapat segera mengejar ketertinggalan dan segmen WAL dapat dilepaskan.
+3. **Konsekuensi *Eventual Consistency* & Scope Stream CDC**:
+   - *Jeda Sinkronisasi (`0–500ms`)*: Karena `worker.py` membaca WAL pada interval polling `0.5` detik, di sisi frontend (`useTimesheets.ts` & `useReport.ts`) ditambahkan invalidasi cache `['reports']` otomatis dengan kompensasi tunda `700ms` serta `staleTime: 0` agar tampilan rekap langsung segar setelah mutasi data.
+   - *Scope Stream & Denormalisasi*: `worker.py` memfokuskan pembacaan pada mutasi tabel `public.timesheets` (`pg_logical_slot_get_changes`), sehingga pembaruan nama pada tabel master `users`/`projects` baru terefleksi ke dokumen lama jika dilakukan *cascade update* atau *re-snapshot*, dan ketersediaan Read-Model bergantung pada aktifnya kontainer `mongodb` serta `timesheet-cdc`.
 
 ---
 
@@ -447,7 +469,7 @@ Sesuai metodologi yang dijalankan oleh **Akmal**, sistem dibangun tidak dalam sa
 | Level Makro | Nama Artefak Perencanaan | Cakupan Mikro yang Dieksekusi | Bukti Validasi Empiris |
 | :--- | :--- | :--- | :--- |
 | **Makro 1** | `makro_1_database_and_scaffolding.md` | - Skema DDL PostgreSQL (`01-init-schema.sql`)<br>- Seeding Data Awal (`02-seed.sql`)<br>- Konfigurasi WAL Logical Decoding<br>- Inisialisasi MongoDB 7.0 & Replicaset | Skema termigrasi, koneksi JDBC terverifikasi, wal_level terkonfirmasi `logical`. |
-| **Makro 2** | `makro_2_backend_core.md` | - Domain JPA Entities & Repositories<br>- Spring Security & JwtAuthenticationFilter<br>- Service Layer (`TimesheetService`, `AuthService`)<br>- Dynamic JPA Specifications<br>- GlobalExceptionHandler & Custom Exceptions | 48 file Java terkompilasi, `mvn clean test` lolos, validasi Bean Validation aktif. |
+| **Makro 2** | `makro_2_backend_core.md` | - Domain JPA Entities, Repositories & MongoDB Document (`TimesheetProjectionDocument`)<br>- Spring Security & JwtAuthenticationFilter<br>- Service Layer (`TimesheetService`, `AuthService`, `ReportService` via `MongoTemplate`)<br>- GlobalExceptionHandler (termasuk `503 Service Unavailable`) & Custom Exceptions | 50 file Java terkompilasi, validasi Bean Validation aktif, query laporan membaca langsung dari MongoDB. |
 | **Makro 3** | `makro_3_frontend_client.md` | - Inisialisasi Vite + React 19 + TypeScript<br>- Konfigurasi Tailwind CSS v4 & Lucide Icons<br>- Axios Client Interceptors (Bearer Token)<br>- State Management via TanStack Query v5<br>- Halaman: Login, Timesheet CRUD, Modal, Reports | Build Vite sukses (`npm run build`), tidak ada warning TypeScript, responsive UI. |
 | **Bonus Makro** | `bonus_makro_project_management.md` | - Admin Project Management Controller & UI<br>- Safe Delete & Active Status Toggling<br>- Proteksi Otoritas Role Admin | CRUD Proyek berjalan sempurna, pencegahan hapus proyek yang memiliki riwayat log. |
 | **Makro 4** | `makro_4_testing_dan_dokumentasi.md` | - Eksekusi Acceptance Tests `AT-01` s/d `AT-05`<br>- Penyusunan Master `README.md`<br>- Pengujian Multi-Container Docker (`AT-10`) | Seluruh skenario fungsional terverifikasi, Docker build sukses multi-stage. |

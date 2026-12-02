@@ -1,21 +1,23 @@
 package com.eksad.timesheet.service.impl;
 
+import com.eksad.timesheet.persistence.document.TimesheetProjectionDocument;
 import com.eksad.timesheet.persistence.entity.Role;
-import com.eksad.timesheet.persistence.entity.Timesheet;
 import com.eksad.timesheet.persistence.entity.User;
-import com.eksad.timesheet.persistence.repository.TimesheetRepository;
 import com.eksad.timesheet.persistence.repository.UserRepository;
 import com.eksad.timesheet.presentation.dto.report.TimesheetSummaryResponse;
 import com.eksad.timesheet.presentation.dto.timesheet.TimesheetResponse;
+import com.eksad.timesheet.presentation.exception.ReportSourceUnavailableException;
 import com.eksad.timesheet.presentation.exception.ResourceNotFoundException;
 import com.eksad.timesheet.service.ReportService;
-import jakarta.persistence.criteria.JoinType;
-import jakarta.persistence.criteria.Predicate;
+import com.mongodb.MongoException;
 import lombok.RequiredArgsConstructor;
+import org.springframework.beans.factory.annotation.Value;
+import org.springframework.dao.DataAccessException;
 import org.springframework.data.domain.Sort;
-import org.springframework.data.jpa.domain.Specification;
+import org.springframework.data.mongodb.core.MongoTemplate;
+import org.springframework.data.mongodb.core.query.Criteria;
+import org.springframework.data.mongodb.core.query.Query;
 import org.springframework.stereotype.Service;
-import org.springframework.transaction.annotation.Transactional;
 
 import java.time.LocalDate;
 import java.util.ArrayList;
@@ -25,11 +27,13 @@ import java.util.List;
 @RequiredArgsConstructor
 public class ReportServiceImpl implements ReportService {
 
-    private final TimesheetRepository timesheetRepository;
+    private final MongoTemplate mongoTemplate;
     private final UserRepository userRepository;
 
+    @Value("${app.mongo.projection-collection}")
+    private String projectionCollection;
+
     @Override
-    @Transactional(readOnly = true)
     public TimesheetSummaryResponse getTimesheetSummary(
             LocalDate dateFrom,
             LocalDate dateTo,
@@ -46,42 +50,15 @@ public class ReportServiceImpl implements ReportService {
 
         Long targetUserId = (currentUser.getRole() == Role.ADMIN) ? userId : currentUser.getId();
 
-        Specification<Timesheet> spec = (root, query, cb) -> {
-            if (query != null && !Long.class.equals(query.getResultType())) {
-                root.fetch("user", JoinType.LEFT);
-                root.fetch("project", JoinType.LEFT);
-            }
+        Query query = buildProjectionQuery(dateFrom, dateTo, projectId, targetUserId);
+        List<TimesheetProjectionDocument> documents = fetchProjectionDocuments(query);
 
-            List<Predicate> predicates = new ArrayList<>();
-
-            if (targetUserId != null) {
-                predicates.add(cb.equal(root.get("user").get("id"), targetUserId));
-            }
-            if (projectId != null) {
-                predicates.add(cb.equal(root.get("project").get("id"), projectId));
-            }
-            if (dateFrom != null) {
-                predicates.add(cb.greaterThanOrEqualTo(root.get("workDate"), dateFrom));
-            }
-            if (dateTo != null) {
-                predicates.add(cb.lessThanOrEqualTo(root.get("workDate"), dateTo));
-            }
-
-            if (query != null) {
-                query.distinct(true);
-            }
-            return cb.and(predicates.toArray(new Predicate[0]));
-        };
-
-        Sort sort = Sort.by(Sort.Direction.DESC, "workDate").and(Sort.by(Sort.Direction.DESC, "createdAt"));
-        List<Timesheet> timesheets = timesheetRepository.findAll(spec, sort);
-
-        int totalMinutes = timesheets.stream()
-                .mapToInt(Timesheet::getDurationMinutes)
+        int totalMinutes = documents.stream()
+                .mapToInt(doc -> doc.getDurationMinutes() != null ? doc.getDurationMinutes() : 0)
                 .sum();
 
-        List<TimesheetResponse> entries = timesheets.stream()
-                .map(TimesheetResponse::fromEntity)
+        List<TimesheetResponse> entries = documents.stream()
+                .map(TimesheetProjectionDocument::toTimesheetResponse)
                 .toList();
 
         return TimesheetSummaryResponse.builder()
@@ -90,6 +67,47 @@ public class ReportServiceImpl implements ReportService {
                 .totalEntries(entries.size())
                 .entries(entries)
                 .build();
+    }
+
+    private Query buildProjectionQuery(LocalDate dateFrom, LocalDate dateTo, Long projectId, Long targetUserId) {
+        List<Criteria> criteriaList = new ArrayList<>();
+
+        if (targetUserId != null) {
+            criteriaList.add(Criteria.where("user.id").is(targetUserId));
+        }
+        if (projectId != null) {
+            criteriaList.add(Criteria.where("project.id").is(projectId));
+        }
+        if (dateFrom != null || dateTo != null) {
+            Criteria dateCriteria = Criteria.where("work_date");
+            if (dateFrom != null) {
+                dateCriteria.gte(dateFrom.toString());
+            }
+            if (dateTo != null) {
+                dateCriteria.lte(dateTo.toString());
+            }
+            criteriaList.add(dateCriteria);
+        }
+
+        Query query = new Query();
+        if (!criteriaList.isEmpty()) {
+            query.addCriteria(new Criteria().andOperator(criteriaList.toArray(new Criteria[0])));
+        }
+        query.with(Sort.by(Sort.Direction.DESC, "work_date")
+                .and(Sort.by(Sort.Direction.DESC, "created_at")));
+
+        return query;
+    }
+
+    private List<TimesheetProjectionDocument> fetchProjectionDocuments(Query query) {
+        try {
+            return mongoTemplate.find(query, TimesheetProjectionDocument.class, projectionCollection);
+        } catch (DataAccessException | MongoException ex) {
+            throw new ReportSourceUnavailableException(
+                    "Sumber data rekapitulasi (MongoDB) sedang tidak tersedia atau belum siap",
+                    ex
+            );
+        }
     }
 
     private String formatDuration(int totalMinutes) {

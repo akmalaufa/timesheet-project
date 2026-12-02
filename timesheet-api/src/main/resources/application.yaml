@@ -19,10 +19,16 @@ spring:
       hibernate:
         format_sql: true
 
+  mongodb:
+    uri: mongodb://${MONGO_INITDB_ROOT_USERNAME}:${MONGO_INITDB_ROOT_PASSWORD}@${MONGO_HOST}:${MONGO_PORT}/${MONGO_DB}?authSource=admin&serverSelectionTimeoutMS=3000&connectTimeoutMS=3000
+
 app:
   jwt:
     secret: ${JWT_SECRET}
     expiration-ms: ${JWT_EXPIRATION_MS}
+  
+  mongo:
+    projection-collection: ${MONGO_PROJECTION_COLLECTION}
 
 springdoc:
   api-docs:
