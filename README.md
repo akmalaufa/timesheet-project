@@ -32,13 +32,13 @@ flowchart TD
         Mongo[("timesheet-mongodb\nMongoDB 7.0\nRead Projection\nPort: 27017")]
     end
 
-    User -->|HTTP / SPA| Web
-    Web -->|REST JSON / Bearer JWT| API
-    Swagger -->|API Contract Testing| API
-    API -->|JDBC OLTP & Auth Check| PG
-    API -->|MongoTemplate Report Read| Mongo
-    PG -->|Logical Decoding Stream (test_decoding)| CDC
-    CDC -->|Idempotent Upsert (replace_one)| Mongo
+    User -->|"HTTP / SPA"| Web
+    Web -->|"REST JSON / Bearer JWT"| API
+    Swagger -->|"API Contract Testing"| API
+    API -->|"JDBC OLTP & Auth Check"| PG
+    API -->|"MongoTemplate Report Read"| Mongo
+    PG -->|"Logical Decoding Stream (test_decoding)"| CDC
+    CDC -->|"Idempotent Upsert (replace_one)"| Mongo
 ```
 
 ---
